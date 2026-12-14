@@ -3,11 +3,16 @@ package com.example.lab5
 import android.content.Context
 import android.opengl.GLSurfaceView
 
-/* Canvas implementation */
+class MyGLSurfaceView(context: Context) : GLSurfaceView(context) {
+    private val renderer = MyRenderer()
 
-class MyGLSurfaceView(context: Context?) :GLSurfaceView(context) {
     init {
-        //setting the renderer (painter) in the body of the base constructor
-        setRenderer(MyRenderer())
+        setRenderer(renderer)
+        renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    fun moveBall(position: Float) {
+        renderer.position = position
+        requestRender()
     }
 }

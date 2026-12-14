@@ -1,43 +1,54 @@
 package com.example.lab5
 
-import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.widget.TextView
+import android.view.Surface
 
+class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : SensorEventListener {
+    private val manager = activity.getSystemService(SensorManager::class.java)
+    private val sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val motion = BallMotion()
+    private var lastTime = 0L
+    private var gravity = 0f
 
-/* Example of sensor operation - gyroscope */
+    fun start() {
+        sensor?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+    }
 
-class MySensor(/*base constructor*/val activity: MainActivity) :/*sensor interface*/SensorEventListener {
-    val label:TextView //the label in which the measurement will be displayed
-        get() { // own getter to retrieve the label holder from the facade
-            return activity.findViewById(R.id.label)
+    fun stop() {
+        manager.unregisterListener(this)
+        lastTime = 0L
+        motion.stop()
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val x = when (surface.display?.rotation) {
+            Surface.ROTATION_90 -> event.values[1]
+            Surface.ROTATION_180 -> -event.values[0]
+            Surface.ROTATION_270 -> -event.values[1]
+            else -> event.values[0]
+        }
+        val dt = (event.timestamp - lastTime) * 1e-9f
+        lastTime = event.timestamp
+        if (dt > 0.1f) {
+            gravity = x
+            motion.stop()
+            return
         }
 
-    //base constructor body
-    init {
-        //getting the sensor management service
-        val sensorService = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        //downloading a list of selected sensors - gyroscope here
-        val sensorList = sensorService.getSensorList(Sensor.TYPE_GYROSCOPE)
-        //downloading the first sensor from the list
-        val thermometer = sensorList[0]
-        //registration of an object of this class as a receiver of events - measurements from the sensor
-        sensorService.registerListener(this,thermometer,SensorManager.SENSOR_DELAY_NORMAL)
+        // Zwykły akcelerometr mierzy również grawitację.
+        val acceleration = if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            gravity += dt / (0.8f + dt) * (x - gravity)
+            x - gravity
+        } else x
+
+        val previous = motion.position
+        motion.update(acceleration, dt)
+        if (motion.position != previous) surface.moveBall(motion.position)
     }
 
-    //function called each time a new measurement comes in
-    override fun onSensorChanged(event: SensorEvent?) {
-        //inserting the measurement value into the label
-        label.text=event?.values?.get(0)?.toString()
-        //I take from the vector (array) only one dimension/parameter (in rad/s) for example
-        //please pay attention to label.text - I use the default setter and operators ?.
-    }
-
-    //function called every time accuracy changes - not needed in the project now
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-
-    }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 }
