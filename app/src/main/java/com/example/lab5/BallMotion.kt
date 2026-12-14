@@ -2,75 +2,83 @@ package com.example.lab5
 
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.ceil
 
 data class BallPosition(val x: Float, val y: Float)
 
+// Jedna oś ruchu. Jednostka drogi to odległość od środka do ściany.
 class BallMotion {
-    // Pozycja od -1 (lewa lub dolna krawędź) do 1 (prawa lub górna krawędź).
+    private companion object {
+        const val RESTITUTION = 0.5f
+        const val DRAG = 2.2f
+        const val MAX_SPEED = 5.5f
+        const val MAX_ACCELERATION = 20f
+        const val MAX_STEP = 1f / 120f
+    }
+
     var position = 0f
         private set
-    private var angularSpeed = 0f
-    private var deviceSpeed = 0f
-    private var quietSeconds = 0f
-
+    var velocity = 0f
+        private set
     var impactSpeed = 0f
         private set
     private var armed = true
 
-    private fun move(delta: Float, dt: Float) {
-        val old = position
-        position = (old + delta).coerceIn(-1f, 1f)
-        if (abs(position) < 0.98f) armed = true
-        // Drganie samego telefonu nie powinno wywołać kolejnego uderzenia.
-        impactSpeed = if (armed && abs(position) == 1f && position != old) {
-            armed = false
-            abs(delta) / dt
-        } else 0f
-    }
-
     fun stop() {
-        angularSpeed = 0f
+        velocity = 0f
         impactSpeed = 0f
-        deviceSpeed = 0f
-        quietSeconds = 0f
     }
 
     fun rotate(rate: Float, dt: Float) {
-        if (dt <= 0f || dt > 0.1f) {
-            stop()
-            return
-        }
-        val target = if (abs(rate) < 0.035f) 0f else rate
-        // Filtr o stałej czasowej 24 ms. Całkujemy prędkość w obrębie klatki,
-        // aby ten sam obrót dawał to samo przesunięcie przy 60 i 120 Hz.
-        val tau = 0.024f
-        val change = (target - angularSpeed) * (1f - exp(-dt / tau))
-        val angle = target * dt - change * tau
-        angularSpeed += change
-        if (target == 0f && abs(angularSpeed) < 0.01f) angularSpeed = 0f
-        move(angle / 0.5f, dt)
-        if (position * angularSpeed > 0f && abs(position) == 1f) angularSpeed = 0f
+        // Żyroskop steruje przyspieszeniem. Po ustaniu obrotu działa tylko opór.
+        advance(if (abs(rate) < 0.035f) 0f else rate * 6f, dt)
     }
 
     fun update(acceleration: Float, dt: Float) {
-        if (dt <= 0f || dt > 0.1f) {
-            stop()
-            return
-        }
-        val a = if (abs(acceleration) < 0.15f) 0f else acceleration
-        quietSeconds = if (a == 0f) quietSeconds + dt else 0f
-        if (quietSeconds >= 0.1f) {
-            stop()
-            return
-        }
+        advance(if (abs(acceleration) < 0.15f) 0f else acceleration * 3f, dt)
+    }
 
-        // Przy ścianie nadal mierzymy ruch telefonu, aby samo hamowanie
-        // nie przesunęło piłki w przeciwną stronę.
-        val previousSpeed = deviceSpeed
-        deviceSpeed += a * dt
-        val distance = (previousSpeed + deviceSpeed) * 0.5f * dt
-        // Przesunięcie telefonu o 10 cm odpowiada połowie toru.
-        move(distance / 0.1f, dt)
+    private fun advance(input: Float, dt: Float) {
+        impactSpeed = 0f
+        if (dt <= 0f || dt > 0.1f) return
+        val acceleration = input.coerceIn(-MAX_ACCELERATION, MAX_ACCELERATION)
+        val pushingWall = abs(position) == 1f && position * acceleration > 0f
+        if (velocity == 0f && (acceleration == 0f || pushingWall)) return
+
+        // Krótkie kroki utrzymują stabilny ruch również po pominięciu klatki.
+        val steps = ceil(dt / MAX_STEP).toInt()
+        val step = dt / steps
+        val decay = exp(-DRAG * step)
+        repeat(steps) {
+            val previous = velocity
+            velocity = (previous * decay + acceleration * (1f - decay) / DRAG)
+                .coerceIn(-MAX_SPEED, MAX_SPEED)
+            val delta = (previous + velocity) * 0.5f * step
+            val next = position + delta
+            if (abs(next) < 1f) {
+                position = next
+                if (abs(position) < 0.99f) armed = true
+            } else {
+                val wall = if (next > 0f) 1f else -1f
+                if (!armed) {
+                    // Docisk do ściany po wygaszeniu odbić, bez kolejnych punktów.
+                    velocity = 0f
+                    position = wall
+                    return
+                }
+                bounce(wall, previous, delta, step)
+            }
+        }
+        if (impactSpeed == 0f && acceleration == 0f && abs(velocity) < 0.01f) velocity = 0f
+    }
+
+    private fun bounce(wall: Float, previous: Float, delta: Float, step: Float) {
+        val fraction = if (delta == 0f) 0f else ((wall - position) / delta).coerceIn(0f, 1f)
+        impactSpeed = abs(previous + (velocity - previous) * fraction)
+        armed = false
+        // Pozostałą część kroku piłka pokonuje już w przeciwnym kierunku.
+        velocity = -wall * impactSpeed * RESTITUTION
+        position = wall + velocity * (1f - fraction) * step
     }
 }
 

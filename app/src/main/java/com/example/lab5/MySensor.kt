@@ -83,12 +83,14 @@ class MySensor(
 
     override fun doFrame(frameTimeNanos: Long) {
         frames.postFrameCallback(this)
-        val dt = (frameTimeNanos - lastFrame) * 1e-9f
+        val previousFrame = lastFrame
         lastFrame = frameTimeNanos
+        if (previousFrame == 0L) return
+        val dt = (frameTimeNanos - previousFrame) * 1e-9f
+        // Brak nowej próbki oznacza brak sterowania, a nie utratę pędu.
         if (lastSample == 0L || SystemClock.elapsedRealtimeNanos() - lastSample > 80_000_000L) {
-            horizontal.stop()
-            vertical.stop()
-            return
+            inputX = 0f
+            inputY = 0f
         }
 
         val oldX = horizontal.position
@@ -100,7 +102,8 @@ class MySensor(
             horizontal.update(-inputX, dt)
             vertical.update(-inputY, dt)
         }
-        if (oldX == horizontal.position && oldY == vertical.position) return
+        val hit = horizontal.impactSpeed > 0f || vertical.impactSpeed > 0f
+        if (!hit && oldX == horizontal.position && oldY == vertical.position) return
         val position = BallPosition(horizontal.position, vertical.position)
         surface.moveBall(position)
 
@@ -109,7 +112,7 @@ class MySensor(
             vibrator.vibrate(VibrationEffect.createOneShot(duration, 255), vibrationAttributes)
         }
         // Limit częstotliwości wibracji nie ogranicza punktów ani dźwięku.
-        onMove(position, horizontal.impactSpeed > 0f || vertical.impactSpeed > 0f)
+        onMove(position, hit)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
