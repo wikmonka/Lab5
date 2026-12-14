@@ -26,7 +26,8 @@ class MySensor(
         ?: manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
         ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val horizontal = BallMotion()
-    private val vertical = BallMotion()
+    // W poziomym układzie oś Y ma krótszy rozbieg.
+    private val vertical = BallMotion(sensitivity = 1.75f)
     private val impacts = ImpactDetector()
     private var lastFrame = 0L
     private var lastSample = 0L

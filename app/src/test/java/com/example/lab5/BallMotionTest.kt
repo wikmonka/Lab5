@@ -99,6 +99,37 @@ class BallMotionTest {
         }
     }
 
+    @Test fun shortAxisRespondsMoreStronglyToBothSensors() {
+        for (gyro in listOf(true, false)) {
+            val horizontal = BallMotion()
+            val vertical = BallMotion(sensitivity = 1.75f)
+            for (axis in listOf(horizontal, vertical)) {
+                repeat(12) {
+                    if (gyro) axis.rotate(1f, step) else axis.update(2f, step)
+                }
+            }
+            assertEquals(horizontal.velocity * 1.75f, vertical.velocity, 0.0001f)
+            assertEquals(horizontal.position * 1.75f, vertical.position, 0.0001f)
+        }
+    }
+
+    @Test fun reboundKeepsMoreMomentumThenReturnsToNormalDrag() {
+        val ball = BallMotion()
+        for (i in 1..120) {
+            ball.rotate(2f, step)
+            if (ball.impactSpeed > 0f) break
+        }
+        val outgoing = -ball.velocity
+        assertTrue(outgoing > 0f)
+        assertEquals(ball.impactSpeed * 0.5f, outgoing, 0.00001f)
+        repeat(24) { ball.rotate(0f, step) }
+        assertTrue(-ball.velocity > outgoing * 0.75f)
+        repeat(12) { ball.rotate(0f, step) }
+        val speed = ball.velocity
+        ball.rotate(0f, step)
+        assertEquals(speed * kotlin.math.exp(-2.2f * step), ball.velocity, 0.00001f)
+    }
+
     @Test fun onePulsePerCornerAndLongerPulseForHarderHits() {
         val impacts = ImpactDetector()
         val soft = impacts.durationMs(1f, 0f, 100_000_000L)
