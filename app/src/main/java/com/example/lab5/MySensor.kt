@@ -29,6 +29,7 @@ internal class MySensor(
     private val impacts = ImpactDetector()
     private var lastFrame = 0L
     private var lastSample = 0L
+    private var lastRotation: Int? = null
     private var inputX = 0f
     private var inputY = 0f
     private val rotationMatrix = FloatArray(9)
@@ -62,6 +63,11 @@ internal class MySensor(
         }
         // OpenGL: dodatnia oś X wskazuje w prawo, a Y do góry.
         val rotation = surface.display?.rotation
+        if (rotation != lastRotation) {
+            lastRotation = rotation
+            lastSample = 0L
+            lastFrame = 0L
+        }
         val downhillX = when (rotation) {
             Surface.ROTATION_90 -> upY
             Surface.ROTATION_180 -> upX

@@ -52,6 +52,7 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
         val halfWidth = width / 2f
         val halfHeight = height / 2f
         board = Board(width, height)
+        previous = positions
         pitch = SurfaceMesh.grass(board, grassAspect)
         gl.glViewport(0, 0, width, height)
         gl.glMatrixMode(GL10.GL_PROJECTION)

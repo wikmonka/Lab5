@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BallFieldTest {
-    private val field = BallField().apply { resize(2400, 1080) }
+    private val field = BallField().apply { resize(2400, 1080, 1) }
     private val step = 1f / 120f
 
     private fun assertSeparated() {
@@ -31,6 +31,44 @@ class BallFieldTest {
         for ((x, y) in spots) {
             assertEquals(BallField.Placement.ADDED, field.addAt(x, y))
         }
+    }
+
+    @Test fun portraitAndLandscapeKeepTheSameEightBalls() {
+        fill()
+        val before = field.positions
+        field.resize(1080, 2400, 0)
+        assertEquals(8, field.positions.size)
+        for (i in before.indices) {
+            assertEquals(before[i].y, field.positions[i].x, 0.0001f)
+            assertEquals(-before[i].x, field.positions[i].y, 0.0001f)
+        }
+        field.resize(2400, 1080, 1)
+        assertSeparated()
+        for (i in before.indices) {
+            assertEquals(before[i].x, field.positions[i].x, 0.0001f)
+            assertEquals(before[i].y, field.positions[i].y, 0.0001f)
+        }
+        assertEquals(0, field.wallHits)
+    }
+
+    @Test fun shortAxisInPortraitRespondsLikeTheShortAxisInLandscape() {
+        val portrait = BallField().apply { resize(1080, 2400, 0) }
+        field.resize(1080, 2400, 0)
+        repeat(12) {
+            portrait.advance(0.3f, 0.3f, step)
+            field.advance(0.3f, 0.3f, step)
+        }
+        assertEquals(portrait.positions, field.positions)
+        val center = field.positions.first()
+        assertTrue(center.x > center.y)
+    }
+
+    @Test fun rotatingDuringMotionPreservesMomentum() {
+        repeat(12) { field.advance(0.5f, 0f, step) }
+        val x = field.positions.first().x
+        field.resize(1080, 2400, 0)
+        field.advance(0f, 0f, step)
+        assertTrue(field.positions.first().y < -x)
     }
 
     @Test fun tapMustBeOnGrassAndNewBallsFitInsideField() {

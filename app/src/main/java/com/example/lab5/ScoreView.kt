@@ -46,8 +46,12 @@ class ScoreView(context: Context) : AppCompatTextView(context) {
     }
 
     fun avoidBalls(balls: List<BallPosition>, widthPx: Int, heightPx: Int) {
-        if (!isLaidOut) return
-        if (board.width != widthPx || board.height != heightPx) board = Board(widthPx, heightPx)
+        if (width <= 0 || height <= 0 || widthPx <= 0 || heightPx <= 0) return
+        if (board.width != widthPx || board.height != heightPx) {
+            board = Board(widthPx, heightPx)
+            translationX = 0f
+            translationY = 0f
+        }
 
         val minX = params.leftMargin
         val minY = params.topMargin

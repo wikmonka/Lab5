@@ -12,13 +12,21 @@ internal class BallField {
 
     enum class Placement { ADDED, ON_BALL, NO_SPACE, FULL }
 
-    private class Body(position: BallPosition) {
-        val x = BallMotion(initialPosition = position.x)
-        val y = BallMotion(sensitivity = 1.75f, initialPosition = position.y)
+    private class Body(position: BallPosition, portrait: Boolean = false) {
+        var x = BallMotion(if (portrait) 1.75f else 1f, position.x)
+        var y = BallMotion(if (portrait) 1f else 1.75f, position.y)
         var wallSpeed = 0f
+
+        fun turnLeft() {
+            val oldX = x
+            x = y
+            x.reverseAxis()
+            y = oldX
+        }
     }
 
     private var board = Board(0, 0)
+    private var lastRotation = 0
     private val balls = mutableListOf(Body(BallPosition(0f, 0f)))
     var positions = listOf(BallPosition(0f, 0f))
         private set
@@ -27,8 +35,16 @@ internal class BallField {
     var strongestHit = 0f
         private set
 
-    fun resize(width: Int, height: Int) {
-        if (board.width == width && board.height == height) return
+    fun resize(width: Int, height: Int, rotation: Int = 0) {
+        if (width <= 0 || height <= 0) return
+        if (board.width == width && board.height == height && lastRotation == rotation) return
+        // Obrót osi przenosi razem pozycję, prędkość i czułość krótszego boku.
+        val turns = when {
+            board.width == 0 -> if (height > width) 1 else 0
+            else -> (rotation - lastRotation + 4) % 4
+        }
+        repeat(turns) { for (ball in balls) ball.turnLeft() }
+        lastRotation = rotation
         board = Board(width, height)
         if (board.limitX > 0f && board.limitY > 0f) {
             resolveCollisions()
@@ -88,7 +104,7 @@ internal class BallField {
             }
             if (!found) return Placement.NO_SPACE
         }
-        balls.add(Body(BallPosition(bestX / lx, bestY / ly)))
+        balls.add(Body(BallPosition(bestX / lx, bestY / ly), board.height > board.width))
         publish()
         return Placement.ADDED
     }

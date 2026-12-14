@@ -39,6 +39,11 @@ class BallMotion(private val sensitivity: Float = 1f, initialPosition: Float = 0
         if (abs(position) < 0.99f) armed = true
     }
 
+    internal fun reverseAxis() {
+        position = -position
+        velocity = -velocity
+    }
+
     fun stop() {
         reboundTime = 0f
         velocity = 0f

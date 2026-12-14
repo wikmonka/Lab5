@@ -37,8 +37,11 @@ class MainActivity : AppCompatActivity() {
             counter.avoidBalls(field.positions, surface.width, surface.height)
         }
         surface.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            field.resize(r - l, b - t)
+            field.resize(r - l, b - t, surface.display.rotation)
             showField()
+        }
+        counter.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            counter.avoidBalls(field.positions, surface.width, surface.height)
         }
         surface.onTap = { x, y ->
             when (field.addAt(x, y)) {
