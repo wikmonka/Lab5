@@ -97,13 +97,30 @@ internal class SurfaceMesh(columns: Int, rows: Int, patches: Int = 1) {
             return mesh
         }
 
-        fun shadow() = SurfaceMesh(SEGMENTS, 2).apply {
-            for (radius in floatArrayOf(0f, 0.86f, 1.12f)) {
+        fun shadow() = SurfaceMesh(SEGMENTS, 5, patches = 2).apply {
+            // Cień rzucany przeciwnie do światła z lewej góry.
+            shadowLayer(
+                0.30f, -0.38f,
+                floatArrayOf(0f, 0.76f, 0.91f, 1.03f, 1.15f, 1.28f),
+                floatArrayOf(0.80f, 0.76f, 0.65f, 0.38f, 0.12f, 0f)
+            )
+            // Miękkie przyciemnienie przy piłce także wtedy, gdy cień wychodzi za ekran.
+            shadowLayer(
+                0f, 0f,
+                floatArrayOf(0f, 0.98f, 1.02f, 1.07f, 1.13f, 1.20f),
+                floatArrayOf(0.70f, 0.62f, 0.45f, 0.23f, 0.07f, 0f)
+            )
+        }
+
+        private fun SurfaceMesh.shadowLayer(
+            offsetX: Float, offsetY: Float, radii: FloatArray, opacity: FloatArray
+        ) {
+            for (ring in radii.indices) {
                 for (i in 0..SEGMENTS) {
                     val angle = 2 * PI * i / SEGMENTS
-                    val x = cos(angle).toFloat() * radius + 0.055f
-                    val y = sin(angle).toFloat() * radius - 0.09f
-                    vertex(x, y, 0f, 0f, 0f, if (radius > 1f) 0f else 0.52f)
+                    val x = cos(angle).toFloat() * radii[ring] + offsetX
+                    val y = sin(angle).toFloat() * radii[ring] + offsetY
+                    vertex(x, y, 0f, 0f, 0f, opacity[ring])
                 }
             }
         }
