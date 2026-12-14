@@ -10,38 +10,37 @@ class BallMotionTest {
     @Test fun smallSensorNoiseDoesNotMoveTheBall() {
         val ball = BallMotion()
         repeat(120) {
-            ball.rotate(0.01f, step)
-            ball.update(-0.1f, step)
+            ball.tilt(0.01f, step)
+            ball.tilt(-0.03f, step)
         }
         assertEquals(0f, ball.position, 0f)
     }
 
     @Test fun ballCoastsAfterInputStopsAndEventuallyRests() {
         val ball = BallMotion()
-        repeat(15) { ball.rotate(1f, step) }
+        repeat(15) { ball.tilt(0.28f, step) }
         val releasedAt = ball.position
         val speed = ball.velocity
-        repeat(20) { ball.rotate(0f, step) }
+        repeat(20) { ball.tilt(0f, step) }
         assertTrue(ball.position > releasedAt)
         assertTrue(ball.velocity > 0f && ball.velocity < speed)
-        repeat(360) { ball.rotate(0f, step) }
+        repeat(360) { ball.tilt(0f, step) }
         assertEquals(0f, ball.velocity, 0f)
     }
 
-    @Test fun bothWallsReverseHalfTheIncomingSpeedWithEitherSensor() {
+    @Test fun bothWallsReverseHalfTheIncomingSpeed() {
         for (direction in listOf(-1f, 1f)) {
-            for (gyro in listOf(true, false)) {
-                val ball = BallMotion()
+            for (gain in listOf(1f, 1.75f)) {
+                val ball = BallMotion(gain)
                 for (i in 1..120) {
-                    if (gyro) ball.rotate(direction * 2f, step)
-                    else ball.update(direction * 4f, step)
+                    ball.tilt(direction * 0.52f, step)
                     if (ball.impactSpeed > 0f) break
                 }
                 assertTrue(ball.impactSpeed > 0f)
                 assertEquals(-direction * ball.impactSpeed * 0.5f, ball.velocity, 0.00001f)
                 assertTrue(ball.position * direction < 1f)
                 val contact = ball.position
-                ball.rotate(0f, step)
+                ball.tilt(0f, step)
                 assertTrue((ball.position - contact) * direction < 0f)
                 assertEquals(0f, ball.impactSpeed, 0f)
             }
@@ -50,11 +49,11 @@ class BallMotionTest {
 
     @Test fun ballCanReachAWallAndBounceWithoutFurtherInput() {
         val ball = BallMotion()
-        repeat(30) { ball.rotate(2f, step) }
+        repeat(30) { ball.tilt(0.52f, step) }
         assertTrue(ball.position < 1f && ball.velocity > 0f)
         var hits = 0
         repeat(360) {
-            ball.rotate(0f, step)
+            ball.tilt(0f, step)
             if (ball.impactSpeed > 0f) hits++
         }
         assertEquals(1, hits)
@@ -63,13 +62,13 @@ class BallMotionTest {
 
     @Test fun wallPressureSettlesAndReversingInputReleasesTheBall() {
         val ball = BallMotion()
-        repeat(360) { ball.rotate(4f, step) }
+        repeat(360) { ball.tilt(1f, step) }
         repeat(60) {
-            ball.rotate(4f, step)
+            ball.tilt(1f, step)
             assertEquals(0f, ball.impactSpeed, 0f)
             assertEquals(1f, ball.position, 0f)
         }
-        ball.rotate(-1f, step)
+        ball.tilt(-0.28f, step)
         assertTrue(ball.position < 1f)
     }
 
@@ -77,7 +76,7 @@ class BallMotionTest {
         fun simulate(hz: Int): BallMotion {
             val ball = BallMotion()
             repeat(hz) {
-                ball.rotate(if (it < hz / 2) 2f else 0f, 1f / hz)
+                ball.tilt(if (it < hz / 2) 0.52f else 0f, 1f / hz)
                 assertTrue(ball.position in -1f..1f)
             }
             return ball
@@ -94,39 +93,59 @@ class BallMotionTest {
     @Test fun fastSwingsNeverMoveTheBallOutsideTheField() {
         val ball = BallMotion()
         repeat(120) {
-            ball.rotate(if (it % 10 < 5) 12f else -12f, 0.1f)
+            ball.tilt(if (it % 10 < 5) 1f else -1f, 0.1f)
             assertTrue(ball.position in -1f..1f)
         }
     }
 
-    @Test fun shortAxisRespondsMoreStronglyToBothSensors() {
-        for (gyro in listOf(true, false)) {
-            val horizontal = BallMotion()
-            val vertical = BallMotion(sensitivity = 1.75f)
-            for (axis in listOf(horizontal, vertical)) {
-                repeat(12) {
-                    if (gyro) axis.rotate(1f, step) else axis.update(2f, step)
+    @Test fun shortAxisRespondsMoreStronglyToTilt() {
+        val horizontal = BallMotion()
+        val vertical = BallMotion(sensitivity = 1.75f)
+        repeat(12) {
+            horizontal.tilt(0.28f, step)
+            vertical.tilt(0.28f, step)
+        }
+        assertEquals(horizontal.velocity * 1.75f, vertical.velocity, 0.0001f)
+        assertEquals(horizontal.position * 1.75f, vertical.position, 0.0001f)
+    }
+
+    @Test fun sustainedTiltBouncesThenRestsWithoutChattering() {
+        for (gain in listOf(1f, 1.75f)) {
+            for (slope in listOf(-1f, -0.2f, 0.2f, 1f)) {
+                val axis = BallMotion(gain)
+                var hits = 0
+                repeat(600) {
+                    axis.tilt(slope, step)
+                    if (axis.impactSpeed > 0f) hits++
                 }
+                assertTrue("hits=$hits, slope=$slope, gain=$gain", hits in 2..5)
+                val wall = kotlin.math.sign(slope)
+                repeat(240) {
+                    axis.tilt(if (it % 2 == 0) slope else -wall * 0.05f, step)
+                    assertEquals(wall, axis.position, 0f)
+                    assertEquals(0f, axis.velocity, 0f)
+                    assertEquals(0f, axis.impactSpeed, 0f)
+                }
+                axis.tilt(-slope, step)
+                assertTrue(kotlin.math.abs(axis.position) < 1f)
             }
-            assertEquals(horizontal.velocity * 1.75f, vertical.velocity, 0.0001f)
-            assertEquals(horizontal.position * 1.75f, vertical.position, 0.0001f)
         }
     }
 
     @Test fun reboundKeepsMoreMomentumThenReturnsToNormalDrag() {
         val ball = BallMotion()
         for (i in 1..120) {
-            ball.rotate(2f, step)
+            ball.tilt(0.52f, step)
             if (ball.impactSpeed > 0f) break
         }
         val outgoing = -ball.velocity
         assertTrue(outgoing > 0f)
         assertEquals(ball.impactSpeed * 0.5f, outgoing, 0.00001f)
-        repeat(24) { ball.rotate(0f, step) }
+        repeat(24) { ball.tilt(0f, step) }
         assertTrue(-ball.velocity > outgoing * 0.75f)
-        repeat(12) { ball.rotate(0f, step) }
+        repeat(12) { ball.tilt(0f, step) }
         val speed = ball.velocity
-        ball.rotate(0f, step)
+        ball.tilt(0f, step)
         assertEquals(speed * kotlin.math.exp(-2.2f * step), ball.velocity, 0.00001f)
     }
 

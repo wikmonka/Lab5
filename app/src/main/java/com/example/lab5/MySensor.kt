@@ -22,8 +22,8 @@ class MySensor(
         .setUsage(VibrationAttributes.USAGE_MEDIA)
         .build()
     private val manager = activity.getSystemService(SensorManager::class.java)
-    private val sensor = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-        ?: manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+    private val sensor = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        ?: manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
         ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val horizontal = BallMotion()
     // W poziomym układzie oś Y ma krótszy rozbieg.
@@ -33,8 +33,7 @@ class MySensor(
     private var lastSample = 0L
     private var inputX = 0f
     private var inputY = 0f
-    private var gravityX = 0f
-    private var gravityY = 0f
+    private val rotationMatrix = FloatArray(9)
 
     fun start() {
         val input = sensor ?: return
@@ -53,32 +52,36 @@ class MySensor(
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        val rotation = surface.display?.rotation
-        val a = event.values[0]
-        val b = event.values[1]
-        val x = when (rotation) {
-            Surface.ROTATION_90 -> b
-            Surface.ROTATION_180 -> -a
-            Surface.ROTATION_270 -> -b
-            else -> a
-        }
-        val y = when (rotation) {
-            Surface.ROTATION_90 -> -a
-            Surface.ROTATION_180 -> -b
-            Surface.ROTATION_270 -> a
-            else -> b
-        }
-        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            val dt = (event.timestamp - lastSample) * 1e-9f
-            val alpha = if (lastSample == 0L || dt > 0.1f) 1f else dt / (0.8f + dt)
-            gravityX += alpha * (x - gravityX)
-            gravityY += alpha * (y - gravityY)
-            inputX = x - gravityX
-            inputY = y - gravityY
+        // Trzeci wiersz macierzy opisuje pion w układzie urządzenia.
+        val upX: Float
+        val upY: Float
+        if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+            SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+            upX = rotationMatrix[6]
+            upY = rotationMatrix[7]
         } else {
-            inputX = x
-            inputY = y
+            upX = event.values[0] / SensorManager.GRAVITY_EARTH
+            upY = event.values[1] / SensorManager.GRAVITY_EARTH
         }
+        // OpenGL: dodatnia oś X wskazuje w prawo, a Y do góry.
+        val rotation = surface.display?.rotation
+        val downhillX = when (rotation) {
+            Surface.ROTATION_90 -> upY
+            Surface.ROTATION_180 -> upX
+            Surface.ROTATION_270 -> -upY
+            else -> -upX
+        }
+        val downhillY = when (rotation) {
+            Surface.ROTATION_90 -> -upX
+            Surface.ROTATION_180 -> upY
+            Surface.ROTATION_270 -> upX
+            else -> -upY
+        }
+        val dt = (event.timestamp - lastSample) * 1e-9f
+        val smoothing = if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) 0.1f else 0.035f
+        val alpha = if (lastSample == 0L || dt > 0.25f) 1f else dt / (smoothing + dt)
+        inputX += alpha * (downhillX - inputX)
+        inputY += alpha * (downhillY - inputY)
         lastSample = event.timestamp
     }
 
@@ -89,20 +92,15 @@ class MySensor(
         if (previousFrame == 0L) return
         val dt = (frameTimeNanos - previousFrame) * 1e-9f
         // Brak nowej próbki oznacza brak sterowania, a nie utratę pędu.
-        if (lastSample == 0L || SystemClock.elapsedRealtimeNanos() - lastSample > 80_000_000L) {
+        if (lastSample == 0L || SystemClock.elapsedRealtimeNanos() - lastSample > 250_000_000L) {
             inputX = 0f
             inputY = 0f
         }
 
         val oldX = horizontal.position
         val oldY = vertical.position
-        if (sensor?.type == Sensor.TYPE_GYROSCOPE) {
-            horizontal.rotate(-inputY, dt)
-            vertical.rotate(inputX, dt)
-        } else {
-            horizontal.update(-inputX, dt)
-            vertical.update(-inputY, dt)
-        }
+        horizontal.tilt(inputX, dt)
+        vertical.tilt(inputY, dt)
         val hit = horizontal.impactSpeed > 0f || vertical.impactSpeed > 0f
         if (!hit && oldX == horizontal.position && oldY == vertical.position) return
         val position = BallPosition(horizontal.position, vertical.position)

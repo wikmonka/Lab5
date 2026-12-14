@@ -7,16 +7,17 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Siatka prostokątna. Każdy wierzchołek zawiera pozycję XY, współrzędne UV i kolor RGBA.
-internal class SurfaceMesh(columns: Int, rows: Int) {
-    private val stride = 8 * Float.SIZE_BYTES
-    private val vertices = ByteBuffer.allocateDirect((columns + 1) * (rows + 1) * stride)
+// Siatka prostokątna. Każdy wierzchołek zawiera pozycję XYZ, współrzędne UV i kolor RGBA.
+internal class SurfaceMesh(columns: Int, rows: Int, patches: Int = 1) {
+    private val stride = 9 * Float.SIZE_BYTES
+    private val patchSize = (columns + 1) * (rows + 1)
+    private val vertices = ByteBuffer.allocateDirect(patches * patchSize * stride)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private val indices = ByteBuffer.allocateDirect(columns * rows * 6 * Short.SIZE_BYTES)
+    private val indices = ByteBuffer.allocateDirect(patches * columns * rows * 6 * Short.SIZE_BYTES)
         .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-            for (row in 0 until rows) {
+            for (patch in 0 until patches) for (row in 0 until rows) {
                 for (col in 0 until columns) {
-                    val a = row * (columns + 1) + col
+                    val a = patch * patchSize + row * (columns + 1) + col
                     val b = a + columns + 1
                     put(a.toShort()).put(b.toShort()).put((a + 1).toShort())
                     put((a + 1).toShort()).put(b.toShort()).put((b + 1).toShort())
@@ -25,24 +26,26 @@ internal class SurfaceMesh(columns: Int, rows: Int) {
             rewind()
         }
 
-    private fun vertex(x: Float, y: Float, u: Float, v: Float, light: Float, alpha: Float) {
-        vertices.put(x).put(y).put(u).put(v)
+    private fun vertex(x: Float, y: Float, u: Float, v: Float, light: Float, alpha: Float, z: Float = 0f) {
+        vertices.put(x).put(y).put(z).put(u).put(v)
         vertices.put(light).put(light).put(light).put(alpha)
     }
 
-    fun draw(gl: GL10) {
+    fun draw(gl: GL10, sphere: Boolean = false) {
         vertices.position(0)
-        gl.glVertexPointer(2, GL10.GL_FLOAT, stride, vertices)
-        vertices.position(2)
+        gl.glVertexPointer(3, GL10.GL_FLOAT, stride, vertices)
+        // Na sferze jednostkowej normalna jest równa położeniu wierzchołka.
+        if (sphere) gl.glNormalPointer(GL10.GL_FLOAT, stride, vertices)
+        vertices.position(3)
         gl.glTexCoordPointer(2, GL10.GL_FLOAT, stride, vertices)
-        vertices.position(4)
+        vertices.position(5)
         gl.glColorPointer(4, GL10.GL_FLOAT, stride, vertices)
         gl.glDrawElements(GL10.GL_TRIANGLES, indices.capacity(), GL10.GL_UNSIGNED_SHORT, indices)
     }
 
     companion object {
         private const val SEGMENTS = 128
-        private const val RINGS = 24
+        private const val STEPS = 8
 
         fun grass(board: Board, aspect: Float): SurfaceMesh {
             // Odbicia lustrzane sąsiednich kafelków ukrywają szwy.
@@ -61,23 +64,37 @@ internal class SurfaceMesh(columns: Int, rows: Int) {
             }
         }
 
-        fun ball() = SurfaceMesh(SEGMENTS, RINGS).apply {
-            for (ring in 0..RINGS) {
-                val t = ring.toFloat() / RINGS
-                val radius = sin(t * PI / 2).toFloat()
-                val z = cos(t * PI / 2).toFloat()
-                for (i in 0..SEGMENTS) {
-                    val angle = 2 * PI * i / SEGMENTS
-                    val dx = cos(angle).toFloat()
-                    val dy = sin(angle).toFloat()
-                    val x = dx * radius
-                    val y = dy * radius
-                    // Rzut półkuli z oświetleniem z lewej góry.
-                    val diffuse = (-0.36f * x + 0.46f * y + 0.81f * z).coerceIn(0f, 1f)
-                    val light = 0.44f + 0.56f * diffuse
-                    vertex(x, y, 0.56f + dx * t * 0.43f, 0.54f - dy * t * 0.43f, light, 1f)
+        fun ball(): SurfaceMesh {
+            val panels = ballPanels()
+            val mesh = SurfaceMesh(STEPS, STEPS, panels.sumOf { it.size })
+            for (panel in panels) {
+                val center = panel.reduce { a, b -> a + b }.unit()
+                // Środki czarnego i białego pola w teksturze piłki.
+                val u = if (panel.size == 5) 0.505f else 0.645f
+                val angle = 2 * PI / panel.size
+                for (i in panel.indices) {
+                    val a = panel[i]
+                    val b = panel[(i + 1) % panel.size]
+                    val ua = cos(i * angle).toFloat()
+                    val va = sin(i * angle).toFloat()
+                    val ub = cos((i + 1) * angle).toFloat()
+                    val vb = sin((i + 1) * angle).toFloat()
+                    for (row in 0..STEPS) {
+                        // Ostatni cienki pas przyciemnia szew między łatami.
+                        val t = if (row == STEPS) 1f else row * 0.965f / (STEPS - 1)
+                        val light = if (row == STEPS) 0.22f else 1f
+                        for (col in 0..STEPS) {
+                            val right = t * col / STEPS
+                            val left = t - right
+                            val p = (center * (1f - t) + a * left + b * right).unit()
+                            val s = u + (ua * left + ub * right) * 0.058f
+                            val v = 0.505f - (va * left + vb * right) * 0.058f
+                            mesh.vertex(p.x, p.y, s, v, light, 1f, p.z)
+                        }
+                    }
                 }
             }
+            return mesh
         }
 
         fun shadow() = SurfaceMesh(SEGMENTS, 2).apply {

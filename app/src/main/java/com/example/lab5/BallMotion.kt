@@ -3,6 +3,7 @@ package com.example.lab5
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.sign
 import kotlin.math.sqrt
 
 data class BallPosition(val x: Float, val y: Float)
@@ -16,6 +17,8 @@ class BallMotion(private val sensitivity: Float = 1f) {
         const val REBOUND_SECONDS = 0.28f
         const val MAX_SPEED = 5.5f
         const val MAX_ACCELERATION = 20f
+        const val DEAD_ZONE = 0.04f
+        const val RELEASE_TILT = 0.065f
         const val MAX_STEP = 1f / 120f
     }
 
@@ -35,19 +38,14 @@ class BallMotion(private val sensitivity: Float = 1f) {
         impactSpeed = 0f
     }
 
-    fun rotate(rate: Float, dt: Float) {
-        // Żyroskop steruje przyspieszeniem. Po ustaniu obrotu działa tylko opór.
-        advance(if (abs(rate) < 0.035f) 0f else rate * 6f, dt)
-    }
-
-    fun update(acceleration: Float, dt: Float) {
-        advance(if (abs(acceleration) < 0.15f) 0f else acceleration * 3f, dt)
-    }
-
-    private fun advance(input: Float, dt: Float) {
+    // downhill to składowa grawitacji wzdłuż ekranu, wyrażona w jednostkach g.
+    fun tilt(downhill: Float, dt: Float) {
         impactSpeed = 0f
         if (dt <= 0f || dt > 0.1f) return
-        val acceleration = input.coerceIn(-MAX_ACCELERATION, MAX_ACCELERATION) * sensitivity
+        val restingAtWall = abs(position) == 1f && velocity == 0f
+        if (restingAtWall && abs(downhill) < RELEASE_TILT) return
+        val slope = (abs(downhill) - DEAD_ZONE).coerceAtLeast(0f)
+        val acceleration = sign(downhill) * (slope * 25f).coerceAtMost(MAX_ACCELERATION) * sensitivity
         val pushingWall = abs(position) == 1f && position * acceleration > 0f
         if (velocity == 0f && (acceleration == 0f || pushingWall)) return
 
