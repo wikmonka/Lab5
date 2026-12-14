@@ -12,6 +12,8 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
     private val rotation = BallRoll()
     private var lastPosition = BallPosition(0f, 0f)
     private val shadow = SurfaceMesh.shadow()
+    private val contact = SurfaceMesh.contactShadow()
+    private lateinit var lights: Array<Floodlight>
     private lateinit var pitch: SurfaceMesh
     private var board = Board(0, 0)
     private val textures = IntArray(2)
@@ -27,14 +29,8 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
         gl.glEnableClientState(GL10.GL_COLOR_ARRAY)
         gl.glBlendFunc(GL10.GL_SRC_ALPHA, GL10.GL_ONE_MINUS_SRC_ALPHA)
 
-        // Światło pozostaje nad murawą podczas obrotu kuli.
-        gl.glMatrixMode(GL10.GL_MODELVIEW)
-        gl.glLoadIdentity()
-        gl.glEnable(GL10.GL_LIGHT0)
         gl.glEnable(GL10.GL_NORMALIZE)
-        gl.glLightModelfv(GL10.GL_LIGHT_MODEL_AMBIENT, floatArrayOf(0.44f, 0.44f, 0.44f, 1f), 0)
-        gl.glLightfv(GL10.GL_LIGHT0, GL10.GL_DIFFUSE, floatArrayOf(0.56f, 0.56f, 0.56f, 1f), 0)
-        gl.glLightfv(GL10.GL_LIGHT0, GL10.GL_POSITION, floatArrayOf(-0.36f, 0.46f, 0.81f, 0f), 0)
+        gl.glLightModelfv(GL10.GL_LIGHT_MODEL_AMBIENT, floatArrayOf(0.34f, 0.34f, 0.34f, 1f), 0)
     }
 
     private fun loadTexture(gl: GL10, texture: Int, resource: Int): Float {
@@ -62,6 +58,36 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
         gl.glLoadIdentity()
         gl.glOrthof(-halfWidth, halfWidth, -halfHeight, halfHeight, -board.radius * 2f, board.radius * 2f)
         gl.glMatrixMode(GL10.GL_MODELVIEW)
+        gl.glLoadIdentity()
+        lights = arrayOf(
+            Floodlight(-halfWidth, halfHeight), Floodlight(halfWidth, halfHeight),
+            Floodlight(-halfWidth, -halfHeight), Floodlight(halfWidth, -halfHeight)
+        )
+        val diffuse = floatArrayOf(0.2f, 0.2f, 0.2f, 1f)
+        for (i in lights.indices) {
+            val id = GL10.GL_LIGHT0 + i
+            gl.glEnable(id)
+            gl.glLightfv(id, GL10.GL_DIFFUSE, diffuse, 0)
+            gl.glLightfv(id, GL10.GL_POSITION, lights[i].position, 0)
+        }
+    }
+
+    private fun drawShadows(gl: GL10, x: Float, y: Float) {
+        gl.glDisable(GL10.GL_TEXTURE_2D)
+        gl.glEnable(GL10.GL_BLEND)
+        contact.draw(gl)
+        for (light in lights) {
+            val length = light.shadowLength(x, y)
+            gl.glPushMatrix()
+            gl.glRotatef(light.shadowAngle(x, y), 0f, 0f, 1f)
+            // Wewnętrzny koniec elipsy zostaje pod piłką, zewnętrzny się wydłuża.
+            gl.glTranslatef(0.55f + length * 0.5f, 0f, 0f)
+            gl.glScalef(0.45f + length * 0.5f, 0.43f, 1f)
+            shadow.draw(gl)
+            gl.glPopMatrix()
+        }
+        gl.glDisable(GL10.GL_BLEND)
+        gl.glEnable(GL10.GL_TEXTURE_2D)
     }
 
     override fun onDrawFrame(gl: GL10) {
@@ -77,13 +103,11 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
             board.radius
         )
         lastPosition = center
-        gl.glTranslatef(center.x * board.limitX, center.y * board.limitY, 0f)
+        val x = center.x * board.limitX
+        val y = center.y * board.limitY
+        gl.glTranslatef(x, y, 0f)
         gl.glScalef(board.radius, board.radius, board.radius)
-        gl.glDisable(GL10.GL_TEXTURE_2D)
-        gl.glEnable(GL10.GL_BLEND)
-        shadow.draw(gl)
-        gl.glDisable(GL10.GL_BLEND)
-        gl.glEnable(GL10.GL_TEXTURE_2D)
+        drawShadows(gl, x, y)
         gl.glBindTexture(GL10.GL_TEXTURE_2D, textures[1])
         gl.glMultMatrixf(rotation.matrix, 0)
         gl.glEnable(GL10.GL_CULL_FACE)
