@@ -50,17 +50,43 @@ class BallMotionTest {
         assertTrue(y.position < 0f)
         x.rotate(-1f, 0.02f)
         assertTrue(x.position < 1f)
+        repeat(15) { x.rotate(0f, 0.02f) }
         val stopped = x.position
         x.rotate(0f, 0.02f)
         assertEquals(stopped, x.position, 0f)
     }
 
-    @Test fun oneImpactPerContactIncludingCorners() {
+    @Test fun gyroSmoothsSuddenInputIndependentlyOfRefreshRate() {
+        val ball = BallMotion()
+        ball.rotate(1f, 0.01f)
+        assertTrue(ball.position in 0.001f..0.01f)
+        fun travel(hz: Int): Float {
+            val axis = BallMotion()
+            repeat(hz / 4) { axis.rotate(1f, 1f / hz) }
+            return axis.position
+        }
+        assertEquals(travel(60), travel(120), 0.0001f)
+        assertEquals(0.452f, travel(60), 0.001f)
+    }
+
+    @Test fun wallContactRequiresLeavingBeforeAnotherImpact() {
+        val ball = BallMotion()
+        repeat(6) { ball.rotate(5f, 0.02f) }
+        ball.rotate(5f, 0.02f)
+        assertTrue(ball.impactSpeed > 0f)
+        ball.rotate(5f, 0.02f)
+        assertEquals(0f, ball.impactSpeed, 0f)
+        ball.rotate(-2f, 0.02f)
+        ball.rotate(5f, 0.02f)
+        assertTrue(ball.impactSpeed > 0f)
+    }
+
+    @Test fun onePulsePerCornerAndLongerPulseForHarderHits() {
         val impacts = ImpactDetector()
-        assertTrue(impacts.hit(0.9f, 0.9f, BallPosition(1f, 0.95f), 100_000_000L))
-        assertFalse(impacts.hit(1f, 0.95f, BallPosition(1f, 1f), 120_000_000L))
-        assertFalse(impacts.hit(1f, 1f, BallPosition(1f, 0.5f), 300_000_000L))
-        assertTrue(impacts.hit(1f, -0.9f, BallPosition(1f, -1f), 500_000_000L))
-        assertTrue(impacts.hit(-0.9f, -1f, BallPosition(-1f, -1f), 900_000_000L))
+        val soft = impacts.durationMs(1f, 0f, 100_000_000L)
+        assertTrue(soft in 40L..50L)
+        assertEquals(0L, impacts.durationMs(0f, 3f, 120_000_000L))
+        assertEquals(0L, impacts.durationMs(0f, 0f, 300_000_000L))
+        assertEquals(78L, impacts.durationMs(2f, 8f, 500_000_000L))
     }
 }

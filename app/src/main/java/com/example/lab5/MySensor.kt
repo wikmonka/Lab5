@@ -4,10 +4,20 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.view.HapticFeedbackConstants
+import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.view.Choreographer
 import android.view.Surface
 
-class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : SensorEventListener {
+class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : SensorEventListener,
+    Choreographer.FrameCallback {
+    private val frames = Choreographer.getInstance()
+    private val vibrator = activity.getSystemService(VibratorManager::class.java).defaultVibrator
+    private val vibrationAttributes = VibrationAttributes.Builder()
+        .setUsage(VibrationAttributes.USAGE_MEDIA)
+        .build()
     private val manager = activity.getSystemService(SensorManager::class.java)
     private val sensor = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         ?: manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
@@ -15,17 +25,25 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
     private val horizontal = BallMotion()
     private val vertical = BallMotion()
     private val impacts = ImpactDetector()
-    private var lastTime = 0L
+    private var lastFrame = 0L
+    private var lastSample = 0L
+    private var inputX = 0f
+    private var inputY = 0f
     private var gravityX = 0f
     private var gravityY = 0f
 
     fun start() {
-        sensor?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        val input = sensor ?: return
+        if (manager.registerListener(this, input, 8_000)) {
+            frames.postFrameCallback(this)
+        }
     }
 
     fun stop() {
         manager.unregisterListener(this)
-        lastTime = 0L
+        frames.removeFrameCallback(this)
+        lastFrame = 0L
+        lastSample = 0L
         horizontal.stop()
         vertical.stop()
     }
@@ -46,12 +64,25 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
             Surface.ROTATION_270 -> a
             else -> b
         }
-        val dt = (event.timestamp - lastTime) * 1e-9f
-        val reset = lastTime == 0L || dt > 0.1f || dt <= 0f
-        lastTime = event.timestamp
-        if (reset) {
-            gravityX = x
-            gravityY = y
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            val dt = (event.timestamp - lastSample) * 1e-9f
+            val alpha = if (lastSample == 0L || dt > 0.1f) 1f else dt / (0.8f + dt)
+            gravityX += alpha * (x - gravityX)
+            gravityY += alpha * (y - gravityY)
+            inputX = x - gravityX
+            inputY = y - gravityY
+        } else {
+            inputX = x
+            inputY = y
+        }
+        lastSample = event.timestamp
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        frames.postFrameCallback(this)
+        val dt = (frameTimeNanos - lastFrame) * 1e-9f
+        lastFrame = frameTimeNanos
+        if (lastSample == 0L || SystemClock.elapsedRealtimeNanos() - lastSample > 80_000_000L) {
             horizontal.stop()
             vertical.stop()
             return
@@ -59,28 +90,19 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
 
         val oldX = horizontal.position
         val oldY = vertical.position
-        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
-            // Piłka przesuwa się w stronę opuszczanej krawędzi.
-            horizontal.rotate(y, dt)
-            vertical.rotate(-x, dt)
+        if (sensor?.type == Sensor.TYPE_GYROSCOPE) {
+            horizontal.rotate(inputY, dt)
+            vertical.rotate(-inputX, dt)
         } else {
-            if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-                val alpha = dt / (0.8f + dt)
-                gravityX += alpha * (x - gravityX)
-                gravityY += alpha * (y - gravityY)
-            } else {
-                gravityX = 0f
-                gravityY = 0f
-            }
-            horizontal.update(x - gravityX, dt)
-            vertical.update(y - gravityY, dt)
+            horizontal.update(inputX, dt)
+            vertical.update(inputY, dt)
         }
-        if (oldX != horizontal.position || oldY != vertical.position) {
-            val next = BallPosition(horizontal.position, vertical.position)
-            surface.moveBall(next)
-            if (impacts.hit(oldX, oldY, next, event.timestamp)) {
-                surface.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            }
+        if (oldX == horizontal.position && oldY == vertical.position) return
+        surface.moveBall(BallPosition(horizontal.position, vertical.position))
+
+        val duration = impacts.durationMs(horizontal.impactSpeed, vertical.impactSpeed, frameTimeNanos)
+        if (duration > 0 && vibrator.hasVibrator()) {
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, 255), vibrationAttributes)
         }
     }
 
