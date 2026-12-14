@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 
 internal class BallField {
     companion object {
-        const val MAX_BALLS = 6
+        const val MAX_BALLS = 8
         private const val RESTITUTION = 0.78f
     }
 

@@ -24,7 +24,11 @@ class BallFieldTest {
     }
 
     private fun fill() {
-        for ((x, y) in listOf(240f to 240f, 2160f to 240f, 240f to 840f, 2160f to 840f, 720f to 240f)) {
+        val spots = listOf(
+            240f to 240f, 720f to 240f, 1680f to 240f, 2160f to 240f,
+            240f to 840f, 720f to 840f, 2160f to 840f
+        )
+        for ((x, y) in spots) {
             assertEquals(BallField.Placement.ADDED, field.addAt(x, y))
         }
     }
@@ -38,7 +42,7 @@ class BallFieldTest {
 
     @Test fun limitAndResetPreserveOriginalBall() {
         fill()
-        assertEquals(BallField.Placement.FULL, field.addAt(720f, 840f))
+        assertEquals(BallField.Placement.FULL, field.addAt(1680f, 840f))
         assertEquals(BallField.MAX_BALLS, field.positions.size)
         repeat(30) { field.advance(-0.2f, 0.3f, step) }
         val original = field.positions.first()
@@ -74,7 +78,7 @@ class BallFieldTest {
         assertTrue(field.strongestHit > 0f)
     }
 
-    @Test fun rapidDirectionChangesKeepAllSixBallsSeparated() {
+    @Test fun rapidDirectionChangesKeepAllEightBallsSeparated() {
         fill()
         repeat(30) { n ->
             val x = if (n % 3 == 0) -1f else 0.75f

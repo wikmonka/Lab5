@@ -75,6 +75,6 @@ class MyGLSurfaceView(context: Context) : GLSurfaceView(context) {
     }
 
     private companion object {
-        const val HOLD_MS = 5_000L
+        const val HOLD_MS = 3_000L
     }
 }
