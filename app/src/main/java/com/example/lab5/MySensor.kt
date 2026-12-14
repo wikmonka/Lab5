@@ -11,8 +11,11 @@ import android.os.VibratorManager
 import android.view.Choreographer
 import android.view.Surface
 
-class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : SensorEventListener,
-    Choreographer.FrameCallback {
+class MySensor(
+    activity: MainActivity,
+    private val surface: MyGLSurfaceView,
+    private val onMove: (BallPosition, Boolean) -> Unit
+) : SensorEventListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private val vibrator = activity.getSystemService(VibratorManager::class.java).defaultVibrator
     private val vibrationAttributes = VibrationAttributes.Builder()
@@ -92,18 +95,21 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
         val oldY = vertical.position
         if (sensor?.type == Sensor.TYPE_GYROSCOPE) {
             horizontal.rotate(inputY, dt)
-            vertical.rotate(-inputX, dt)
+            vertical.rotate(inputX, dt)
         } else {
             horizontal.update(inputX, dt)
-            vertical.update(inputY, dt)
+            vertical.update(-inputY, dt)
         }
         if (oldX == horizontal.position && oldY == vertical.position) return
-        surface.moveBall(BallPosition(horizontal.position, vertical.position))
+        val position = BallPosition(horizontal.position, vertical.position)
+        surface.moveBall(position)
 
         val duration = impacts.durationMs(horizontal.impactSpeed, vertical.impactSpeed, frameTimeNanos)
         if (duration > 0 && vibrator.hasVibrator()) {
             vibrator.vibrate(VibrationEffect.createOneShot(duration, 255), vibrationAttributes)
         }
+        // Limit częstotliwości wibracji nie ogranicza punktów ani dźwięku.
+        onMove(position, horizontal.impactSpeed > 0f || vertical.impactSpeed > 0f)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
