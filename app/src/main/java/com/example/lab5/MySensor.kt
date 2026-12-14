@@ -11,10 +11,11 @@ import android.os.VibratorManager
 import android.view.Choreographer
 import android.view.Surface
 
-class MySensor(
+internal class MySensor(
     activity: MainActivity,
     private val surface: MyGLSurfaceView,
-    private val onMove: (BallPosition, Boolean) -> Unit
+    private val field: BallField,
+    private val onMove: () -> Unit
 ) : SensorEventListener, Choreographer.FrameCallback {
     private val frames = Choreographer.getInstance()
     private val vibrator = activity.getSystemService(VibratorManager::class.java).defaultVibrator
@@ -25,9 +26,6 @@ class MySensor(
     private val sensor = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
         ?: manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
         ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private val horizontal = BallMotion()
-    // W poziomym układzie oś Y ma krótszy rozbieg.
-    private val vertical = BallMotion(sensitivity = 1.75f)
     private val impacts = ImpactDetector()
     private var lastFrame = 0L
     private var lastSample = 0L
@@ -47,8 +45,7 @@ class MySensor(
         frames.removeFrameCallback(this)
         lastFrame = 0L
         lastSample = 0L
-        horizontal.stop()
-        vertical.stop()
+        field.stop()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -97,21 +94,15 @@ class MySensor(
             inputY = 0f
         }
 
-        val oldX = horizontal.position
-        val oldY = vertical.position
-        horizontal.tilt(inputX, dt)
-        vertical.tilt(inputY, dt)
-        val hit = horizontal.impactSpeed > 0f || vertical.impactSpeed > 0f
-        if (!hit && oldX == horizontal.position && oldY == vertical.position) return
-        val position = BallPosition(horizontal.position, vertical.position)
-        surface.moveBall(position)
+        val previous = field.positions
+        field.advance(inputX, inputY, dt)
+        if (previous === field.positions && field.wallHits == 0) return
 
-        val duration = impacts.durationMs(horizontal.impactSpeed, vertical.impactSpeed, frameTimeNanos)
+        val duration = impacts.durationMs(field.strongestHit, 0f, frameTimeNanos)
         if (duration > 0 && vibrator.hasVibrator()) {
             vibrator.vibrate(VibrationEffect.createOneShot(duration, 255), vibrationAttributes)
         }
-        // Limit częstotliwości wibracji nie ogranicza punktów ani dźwięku.
-        onMove(position, hit)
+        onMove()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

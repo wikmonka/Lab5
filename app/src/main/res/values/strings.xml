@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Lab5</string>
+    <string name="ball_limit">Limit piłek: %1$d. Przytrzymaj ekran przez 5 s, aby zostawić pierwszą.</string>
+    <string name="no_space">Za mało miejsca. Dotknij innego fragmentu murawy.</string>
 </resources>

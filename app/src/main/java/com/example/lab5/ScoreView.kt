@@ -15,7 +15,6 @@ class ScoreView(context: Context) : AppCompatTextView(context) {
     private val margin = (16 * dp).roundToInt()
     private var board = Board(0, 0)
     private val topLeft = Gravity.TOP or Gravity.LEFT
-    private val bottomRight = Gravity.BOTTOM or Gravity.RIGHT
     private val params = FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, topLeft
     )
@@ -46,12 +45,37 @@ class ScoreView(context: Context) : AppCompatTextView(context) {
         }
     }
 
-    fun avoidBall(ball: BallPosition, widthPx: Int, heightPx: Int) {
-        if (!isLaidOut || isLayoutRequested) return
+    fun avoidBalls(balls: List<BallPosition>, widthPx: Int, heightPx: Int) {
+        if (!isLaidOut) return
         if (board.width != widthPx || board.height != heightPx) board = Board(widthPx, heightPx)
-        if (board.nearCounter(ball, left, top, right, bottom, 16 * dp)) {
-            params.gravity = if (params.gravity == topLeft) bottomRight else topLeft
-            layoutParams = params
+
+        val minX = params.leftMargin
+        val minY = params.topMargin
+        val maxX = widthPx - params.rightMargin - width
+        val maxY = heightPx - params.bottomMargin - height
+        val currentX = minX + translationX.roundToInt()
+        val currentY = minY + translationY.roundToInt()
+
+        fun place(x: Int, y: Int): Boolean {
+            if (x !in minX..maxX || y !in minY..maxY) return false
+            if (balls.any { board.nearCounter(it, x, y, x + width, y + height, margin.toFloat()) }) {
+                return false
+            }
+            translationX = (x - minX).toFloat()
+            translationY = (y - minY).toFloat()
+            return true
+        }
+
+        if (place(currentX, currentY)) return
+        val oppositeX = if (currentX < widthPx / 2) maxX else minX
+        val oppositeY = if (currentY < heightPx / 2) maxY else minY
+        if (place(oppositeX, oppositeY)) return
+        if (place(minX, minY) || place(maxX, maxY) || place(maxX, minY) || place(minX, maxY)) return
+        // Przy zajętych rogach szukamy wolnego miejsca wzdłuż krawędzi i na murawie.
+        for (row in 0..4) for (col in 1..7) {
+            val x = minX + (maxX - minX) * col / 8
+            val offset = (maxY - minY) * row / 8
+            if (place(x, minY + offset) || place(x, maxY - offset)) return
         }
     }
 }

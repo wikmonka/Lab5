@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 data class BallPosition(val x: Float, val y: Float)
 
 // Jedna oś ruchu. Jednostka drogi to odległość od środka do ściany.
-class BallMotion(private val sensitivity: Float = 1f) {
+class BallMotion(private val sensitivity: Float = 1f, initialPosition: Float = 0f) {
     private companion object {
         const val RESTITUTION = 0.5f
         const val DRAG = 2.2f
@@ -22,7 +22,7 @@ class BallMotion(private val sensitivity: Float = 1f) {
         const val MAX_STEP = 1f / 120f
     }
 
-    var position = 0f
+    var position = initialPosition
         private set
     var velocity = 0f
         private set
@@ -31,6 +31,13 @@ class BallMotion(private val sensitivity: Float = 1f) {
     private val speedLimit = MAX_SPEED * sqrt(sensitivity)
     private var armed = true
     private var reboundTime = 0f
+
+    // Korekta kontaktu z drugą piłką nie jest uderzeniem o ścianę.
+    internal fun resolveContact(displacement: Float, velocityChange: Float) {
+        position = (position + displacement).coerceIn(-1f, 1f)
+        velocity = (velocity + velocityChange).coerceIn(-speedLimit, speedLimit)
+        if (abs(position) < 0.99f) armed = true
+    }
 
     fun stop() {
         reboundTime = 0f

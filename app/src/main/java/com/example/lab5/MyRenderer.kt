@@ -9,8 +9,8 @@ import javax.microedition.khronos.opengles.GL10
 
 class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
     private val ball = SurfaceMesh.ball()
-    private val rotation = BallRoll()
-    private var lastPosition = BallPosition(0f, 0f)
+    private val rotations = Array(BallField.MAX_BALLS) { BallRoll() }
+    private var previous = emptyList<BallPosition>()
     private val shadow = SurfaceMesh.shadow()
     private val contact = SurfaceMesh.contactShadow()
     private lateinit var lights: Array<Floodlight>
@@ -18,7 +18,7 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
     private var board = Board(0, 0)
     private val textures = IntArray(2)
     private var grassAspect = 1f
-    @Volatile var position = BallPosition(0f, 0f)
+    @Volatile var positions = listOf(BallPosition(0f, 0f))
 
     override fun onSurfaceCreated(gl: GL10, config: EGLConfig?) {
         gl.glGenTextures(textures.size, textures, 0)
@@ -96,25 +96,41 @@ class MyRenderer(private val resources: Resources) : GLSurfaceView.Renderer {
         gl.glBindTexture(GL10.GL_TEXTURE_2D, textures[0])
         pitch.draw(gl)
 
-        val center = position
-        rotation.roll(
-            (center.x - lastPosition.x) * board.limitX,
-            (center.y - lastPosition.y) * board.limitY,
-            board.radius
-        )
-        lastPosition = center
-        val x = center.x * board.limitX
-        val y = center.y * board.limitY
-        gl.glTranslatef(x, y, 0f)
-        gl.glScalef(board.radius, board.radius, board.radius)
-        drawShadows(gl, x, y)
+        val frame = positions
+        // Wszystkie cienie leżą na murawie, pod każdą z piłek.
+        for (center in frame) {
+            val x = center.x * board.limitX
+            val y = center.y * board.limitY
+            gl.glLoadIdentity()
+            gl.glTranslatef(x, y, 0f)
+            gl.glScalef(board.radius, board.radius, board.radius)
+            drawShadows(gl, x, y)
+        }
+
         gl.glBindTexture(GL10.GL_TEXTURE_2D, textures[1])
-        gl.glMultMatrixf(rotation.matrix, 0)
         gl.glEnable(GL10.GL_CULL_FACE)
         gl.glEnable(GL10.GL_COLOR_MATERIAL)
         gl.glEnable(GL10.GL_LIGHTING)
         gl.glEnableClientState(GL10.GL_NORMAL_ARRAY)
-        ball.draw(gl, sphere = true)
+        for (i in frame.indices) {
+            val center = frame[i]
+            val last = previous.getOrNull(i)
+            if (last == null) {
+                rotations[i] = BallRoll()
+            } else {
+                rotations[i].roll(
+                    (center.x - last.x) * board.limitX,
+                    (center.y - last.y) * board.limitY,
+                    board.radius
+                )
+            }
+            gl.glLoadIdentity()
+            gl.glTranslatef(center.x * board.limitX, center.y * board.limitY, 0f)
+            gl.glScalef(board.radius, board.radius, board.radius)
+            gl.glMultMatrixf(rotations[i].matrix, 0)
+            ball.draw(gl, sphere = true)
+        }
+        previous = frame
         gl.glDisableClientState(GL10.GL_NORMAL_ARRAY)
         gl.glDisable(GL10.GL_LIGHTING)
         gl.glDisable(GL10.GL_COLOR_MATERIAL)

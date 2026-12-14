@@ -3,6 +3,7 @@ package com.example.lab5
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,6 +15,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sensor: MySensor
     private lateinit var sounds: GameSounds
     private val score = GameScore()
+    private val field = BallField()
+    private var notice: Toast? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,18 +32,43 @@ class MainActivity : AppCompatActivity() {
             addView(counter)
         })
         sounds = GameSounds(this)
-        sensor = MySensor(this, surface) { position, hit ->
-            counter.avoidBall(position, surface.width, surface.height)
-            if (hit) {
-                val milestone = score.hit()
-                counter.text = score.hits.toString()
-                sounds.bounce(milestone)
+        fun showField() {
+            surface.showBalls(field.positions)
+            counter.avoidBalls(field.positions, surface.width, surface.height)
+        }
+        surface.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            field.resize(r - l, b - t)
+            showField()
+        }
+        surface.onTap = { x, y ->
+            when (field.addAt(x, y)) {
+                BallField.Placement.ADDED -> showField()
+                BallField.Placement.FULL -> message(getString(R.string.ball_limit, BallField.MAX_BALLS))
+                BallField.Placement.NO_SPACE -> message(getString(R.string.no_space))
+                BallField.Placement.ON_BALL -> Unit
             }
+        }
+        surface.onHold = {
+            field.clearExtras()
+            notice?.cancel()
+            showField()
+        }
+        sensor = MySensor(this, surface, field) {
+            repeat(field.wallHits) {
+                sounds.bounce(score.hit())
+            }
+            if (field.wallHits > 0) counter.text = score.hits.toString()
+            showField()
         }
         WindowCompat.getInsetsController(window, surface).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    private fun message(text: String) {
+        notice?.cancel()
+        notice = Toast.makeText(this, text, Toast.LENGTH_SHORT).also { it.show() }
     }
 
     override fun onResume() {
