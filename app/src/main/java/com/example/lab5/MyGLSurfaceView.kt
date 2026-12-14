@@ -4,7 +4,7 @@ import android.content.Context
 import android.opengl.GLSurfaceView
 
 class MyGLSurfaceView(context: Context) : GLSurfaceView(context) {
-    private val renderer = MyRenderer()
+    private val renderer = MyRenderer(resources)
 
     init {
         setRenderer(renderer)

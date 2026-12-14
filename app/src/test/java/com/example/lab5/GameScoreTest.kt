@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameScoreTest {
+    @Test fun ballRadiusIsTenPercentOfLongerSide() {
+        for (board in listOf(Board(2400, 1080), Board(1080, 2400))) {
+            assertEquals(240f, board.radius, 0.001f)
+            assertEquals(board.width / 2f, board.limitX + board.radius, 0.001f)
+            assertEquals(board.height / 2f, board.limitY + board.radius, 0.001f)
+        }
+    }
+
     @Test fun onlyPositiveMultiplesOfTenEarnCelebrations() {
         val score = GameScore()
         assertEquals(0, score.hits)
