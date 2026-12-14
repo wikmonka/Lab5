@@ -12,10 +12,16 @@ class GameScore {
     }
 }
 
-// Każde zakończone dziesiąte odbicie dodaje jedną radość do odtworzenia.
 class CelebrationQueue(private val play: () -> Unit) {
     private var remaining = 0
     val playing get() = remaining > 0
+
+    // Podczas radości odbicie jest nieme, ale kolejna dziesiątka nadal daje nagrodę.
+    fun consumeHit(milestone: Boolean): Boolean {
+        if (!playing) return false
+        if (milestone) enqueue()
+        return true
+    }
 
     fun enqueue() {
         remaining++

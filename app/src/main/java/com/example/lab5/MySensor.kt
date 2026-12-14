@@ -94,10 +94,10 @@ class MySensor(
         val oldX = horizontal.position
         val oldY = vertical.position
         if (sensor?.type == Sensor.TYPE_GYROSCOPE) {
-            horizontal.rotate(inputY, dt)
+            horizontal.rotate(-inputY, dt)
             vertical.rotate(inputX, dt)
         } else {
-            horizontal.update(inputX, dt)
+            horizontal.update(-inputX, dt)
             vertical.update(-inputY, dt)
         }
         if (oldX == horizontal.position && oldY == vertical.position) return

@@ -11,7 +11,12 @@ class GameSounds(context: Context) {
         .setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
-    private val pool = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attributes).build()
+    private val streams = IntArray(6)
+    private var nextStream = 0
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(streams.size)
+        .setAudioAttributes(attributes)
+        .build()
     private val ballId: Int
     private var ready = false
     private var earlyBounces = 0
@@ -24,7 +29,13 @@ class GameSounds(context: Context) {
     private val cheer = player(context, R.raw.radosc)
     private var paused = true
     private var pendingTenths = 0
-    private val celebrations = CelebrationQueue { if (!paused) cheer.start() }
+    private val celebrations = CelebrationQueue {
+        // Ucinamy także odbicia rozpoczęte tuż przed radością.
+        for (stream in streams) if (stream != 0) pool.stop(stream)
+        streams.fill(0)
+        earlyBounces = 0
+        if (!paused) cheer.start()
+    }
 
     init {
         pool.setOnLoadCompleteListener { _, _, status ->
@@ -33,17 +44,10 @@ class GameSounds(context: Context) {
         }
         ballId = pool.load(context, R.raw.pilka, 1)
         tenth.setOnCompletionListener {
-            pendingTenths--
-            celebrations.enqueue()
-            if (!paused && pendingTenths > 0) playTenth()
+            repeat(pendingTenths) { celebrations.enqueue() }
+            pendingTenths = 0
         }
         cheer.setOnCompletionListener { celebrations.completed() }
-    }
-
-    private fun playTenth() {
-        val volume = if (celebrations.playing) 0.4f else 1f
-        tenth.setVolume(volume, volume)
-        tenth.start()
     }
 
     private fun playEarlyBounces() {
@@ -52,14 +56,18 @@ class GameSounds(context: Context) {
     }
 
     fun bounce(milestone: Boolean) {
+        if (celebrations.consumeHit(milestone)) return
         if (milestone) {
             pendingTenths++
-            if (pendingTenths == 1) playTenth()
+            if (pendingTenths == 1) tenth.start()
         } else if (!ready) {
             earlyBounces++
         } else {
-            val volume = if (celebrations.playing) 0.4f else 1f
-            pool.play(ballId, volume, volume, 1, 0, 1f)
+            val stream = pool.play(ballId, 1f, 1f, 1, 0, 1f)
+            if (stream != 0) {
+                streams[nextStream] = stream
+                nextStream = (nextStream + 1) % streams.size
+            }
         }
     }
 
@@ -74,7 +82,7 @@ class GameSounds(context: Context) {
         paused = false
         pool.autoResume()
         if (ready) playEarlyBounces()
-        if (pendingTenths > 0) playTenth()
+        if (pendingTenths > 0) tenth.start()
         if (celebrations.playing) cheer.start()
     }
 

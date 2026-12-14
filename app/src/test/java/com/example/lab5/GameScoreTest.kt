@@ -30,6 +30,23 @@ class GameScoreTest {
         assertEquals(3, starts)
     }
 
+    @Test fun celebrationsMuteAllHitsButKeepTheScoreAndNextReward() {
+        val score = GameScore()
+        var starts = 0
+        val queue = CelebrationQueue { starts++ }
+        repeat(10) { assertFalse(queue.consumeHit(score.hit())) }
+        queue.enqueue()
+        repeat(10) { assertTrue(queue.consumeHit(score.hit())) }
+        assertEquals(20, score.hits)
+        assertEquals(1, starts)
+        queue.completed()
+        assertEquals(2, starts)
+        assertTrue(queue.consumeHit(score.hit()))
+        queue.completed()
+        assertFalse(queue.consumeHit(score.hit()))
+        assertEquals(22, score.hits)
+    }
+
     @Test fun counterMovesBeforeContactAndIsSafeInOppositeCorner() {
         val board = Board(2000, 1000)
         fun nearTop(ball: BallPosition) = board.nearCounter(ball, 40, 40, 240, 160, 40f)
