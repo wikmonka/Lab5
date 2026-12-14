@@ -2,8 +2,10 @@ package com.example.lab5
 
 import kotlin.math.abs
 
+data class BallPosition(val x: Float, val y: Float)
+
 class BallMotion {
-    // Pozycja od -1 (lewa krawędź) do 1 (prawa krawędź).
+    // Pozycja od -1 (lewa lub dolna krawędź) do 1 (prawa lub górna krawędź).
     var position = 0f
         private set
     private var deviceSpeed = 0f
@@ -12,6 +14,12 @@ class BallMotion {
     fun stop() {
         deviceSpeed = 0f
         quietSeconds = 0f
+    }
+
+    fun rotate(rate: Float, dt: Float) {
+        if (abs(rate) < 0.035f || dt <= 0f || dt > 0.1f) return
+        // Obrót o ok. 29 stopni przesuwa piłkę od środka do brzegu.
+        position = (position + rate * dt / 0.5f).coerceIn(-1f, 1f)
     }
 
     fun update(acceleration: Float, dt: Float) {

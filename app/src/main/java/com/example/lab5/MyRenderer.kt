@@ -27,8 +27,9 @@ class MyRenderer : GLSurfaceView.Renderer {
         }
 
     private var radius = 0f
-    private var limit = 0f
-    @Volatile var position = 0f
+    private var limitX = 0f
+    private var limitY = 0f
+    @Volatile var position = BallPosition(0f, 0f)
 
     override fun onSurfaceCreated(gl: GL10, config: EGLConfig?) {
         gl.glClearColor(0f, 1f, 0f, 1f)
@@ -41,7 +42,8 @@ class MyRenderer : GLSurfaceView.Renderer {
         val halfWidth = width / 2f
         val halfHeight = height / 2f
         radius = maxOf(width, height) * 0.1f
-        limit = halfWidth - radius
+        limitX = (halfWidth - radius).coerceAtLeast(0f)
+        limitY = (halfHeight - radius).coerceAtLeast(0f)
 
         gl.glViewport(0, 0, width, height)
         gl.glMatrixMode(GL10.GL_PROJECTION)
@@ -53,7 +55,8 @@ class MyRenderer : GLSurfaceView.Renderer {
     override fun onDrawFrame(gl: GL10) {
         gl.glClear(GL10.GL_COLOR_BUFFER_BIT)
         gl.glLoadIdentity()
-        gl.glTranslatef(position * limit, 0f, 0f)
+        val center = position
+        gl.glTranslatef(center.x * limitX, center.y * limitY, 0f)
         gl.glScalef(radius, radius, 1f)
         gl.glDrawArrays(GL10.GL_TRIANGLE_FAN, 0, SEGMENTS + 2)
     }

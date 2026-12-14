@@ -11,7 +11,7 @@ class MyGLSurfaceView(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_WHEN_DIRTY
     }
 
-    fun moveBall(position: Float) {
+    fun moveBall(position: BallPosition) {
         renderer.position = position
         requestRender()
     }

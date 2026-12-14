@@ -33,4 +33,24 @@ class BallMotionTest {
             assertTrue(ball.position * direction < 1f)
         }
     }
+
+    @Test fun gyroStopsAtEdgeAndAllowsSlidingAndReversal() {
+        val x = BallMotion()
+        val y = BallMotion()
+        repeat(30) {
+            x.rotate(1f, 0.02f)
+            y.rotate(0.01f, 0.02f)
+        }
+        assertEquals(1f, x.position, 0f)
+        assertEquals(0f, y.position, 0f)
+        x.rotate(1f, 0.02f)
+        y.rotate(-1f, 0.02f)
+        assertEquals(1f, x.position, 0f)
+        assertTrue(y.position < 0f)
+        x.rotate(-1f, 0.02f)
+        assertTrue(x.position < 1f)
+        val stopped = x.position
+        x.rotate(0f, 0.02f)
+        assertEquals(stopped, x.position, 0f)
+    }
 }
