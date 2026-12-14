@@ -1,24 +1,33 @@
 package com.example.lab5
 
-import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
-    //var mySensor :MySensor? = null //uncomment for task number 2
+    private lateinit var surface: MyGLSurfaceView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        surface = MyGLSurfaceView(this)
+        setContentView(surface)
+        WindowCompat.getInsetsController(window, surface).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
-        //for task 1
-        //stretching the canvas over the entire activity
-        setContentView(MyGLSurfaceView(applicationContext))
+    override fun onResume() {
+        super.onResume()
+        surface.onResume()
+    }
 
-        /* for task 2
-        //for testing restoring the facade defined in xml
-        setContentView(R.layout.activity_main)
-        //new sensor object
-        mySensor=MySensor(this)
-        */
-
+    override fun onPause() {
+        surface.onPause()
+        super.onPause()
     }
 }

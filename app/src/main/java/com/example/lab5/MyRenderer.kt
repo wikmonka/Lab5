@@ -1,73 +1,75 @@
 package com.example.lab5
 
 import android.opengl.GLSurfaceView
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
-import android.opengl.GLU
+import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-/* Implementation of a renderer - a painter on a canvas */
-
-class MyRenderer : /*Inheritance*/GLSurfaceView.Renderer {
-    private var angle=0f; //angle for rotating the figure on the canvas
-
-    //function called when creating canvas
-    override fun onSurfaceCreated(gl: GL10?, p1: EGLConfig?) {
-
+class MyRenderer : GLSurfaceView.Renderer {
+    private companion object {
+        const val SEGMENTS = 128
+        const val CROSSING_MS = 2000L
     }
 
-    //function called when changing and creating canvas
-    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        /* OpenGL is a non-object-implemented engine, so its features are available
-        in wrappers in the gl
-         */
-        //viewport configuration
-        gl?.glViewport(0, 0, width, height)
-        //loading the identity matrix as the projection matrix
-        gl?.glMatrixMode(GL10.GL_PROJECTION)
-        gl?.glLoadIdentity()
-        //perspective configuration, we use GLU, i.e. OpenGL tools
-        GLU.gluPerspective(gl, 45.0f, width.toFloat() / height.toFloat(), -1.0f, -10.0f)
-        //setting the default color in the RGBA color model
-        gl?.glClearColor(0.0f, 0.0f, 1.0f, 1.0f)
+    // Środek koła i zamknięty obwód o promieniu jednostkowym.
+    private val circle = ByteBuffer.allocateDirect((SEGMENTS + 2) * 2 * Float.SIZE_BYTES)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer().apply {
+            put(0f).put(0f)
+            for (i in 0..SEGMENTS) {
+                val angle = 2 * PI * i / SEGMENTS
+                put(cos(angle).toFloat()).put(sin(angle).toFloat())
+            }
+            position(0)
+        }
+
+    private var radius = 0f
+    private var limit = 0f
+    private var lastFrame = -1L
+    private var phase = CROSSING_MS / 2
+
+    override fun onSurfaceCreated(gl: GL10, config: EGLConfig?) {
+        gl.glClearColor(0f, 1f, 0f, 1f)
+        gl.glColor4f(0f, 0f, 1f, 1f)
+        gl.glEnableClientState(GL10.GL_VERTEX_ARRAY)
+        gl.glVertexPointer(2, GL10.GL_FLOAT, 0, circle)
+        lastFrame = -1L
     }
 
-    //a function called in a loop responsible for rendering (painting) the canvas
-    override fun onDrawFrame(gl: GL10?) {
-        //triangle vertices in 3D
-        val vertices = floatArrayOf(
-            -1.0f, 0.0f, -1.0f,
-            0.0f, 1.0f, -1.0f,
-            1.0f, 0.0f, -1.0f
-        )
-        //the vertices need to be passed outside the JVM so you need to allocate a buffer
-        //3 - vertices, 3 - dimensions 4 - bytes per float
-        val buffer: ByteBuffer = ByteBuffer.allocateDirect(3 * 3 * 4)
-        //the hardware-native byte arrangement in the machine word
-        buffer.order(ByteOrder.nativeOrder())
-        //we want to refer to this buffer as a buffer of floats
-        val verticesBuffer: FloatBuffer = buffer.asFloatBuffer()
-        //we push the vertices to the buffer outside the JVM
-        verticesBuffer.put(vertices)
-        //we set the position in the buffer
-        verticesBuffer.position(0)
-        //color buffer and depth buffer configuration
-        gl?.glClear(GL10.GL_COLOR_BUFFER_BIT or GL10.GL_DEPTH_BUFFER_BIT)
-        //paint and fill color setting
-        gl?.glColor4f(1.0f, 0.0f, 0.0f, 1.0f)
-        //loading the identity matrix into the transformation matrix
-        gl?.glLoadIdentity()
-        //rotation of the figure, i.e. multiplication of the transformation matrix
-        gl?.glRotatef(angle++ /*angle of rotation*/, 0.0f, 0.0f, 1.0f /*axis of rotation*/)
-        //we go to the state of passing the vertices to the OpenGL engine
-        gl?.glEnableClientState(GL10.GL_VERTEX_ARRAY)
-        //we pass information about the vertices to the engine
-        gl?.glVertexPointer(3, GL10.GL_FLOAT, 0, verticesBuffer)
-        //we commission painting a triangle
-        gl?.glDrawArrays(GL10.GL_TRIANGLES, 0 /*beginning*/, 3/*number of vertices*/)
-        //we leave this state
-        gl?.glDisableClientState(GL10.GL_VERTEX_ARRAY)
+    override fun onSurfaceChanged(gl: GL10, width: Int, height: Int) {
+        val halfWidth = width / 2f
+        val halfHeight = height / 2f
+        radius = maxOf(width, height) * 0.1f
+        limit = halfWidth - radius
+
+        gl.glViewport(0, 0, width, height)
+        gl.glMatrixMode(GL10.GL_PROJECTION)
+        gl.glLoadIdentity()
+        gl.glOrthof(-halfWidth, halfWidth, -halfHeight, halfHeight, -1f, 1f)
+        gl.glMatrixMode(GL10.GL_MODELVIEW)
+    }
+
+    override fun onDrawFrame(gl: GL10) {
+        val now = SystemClock.uptimeMillis()
+        if (lastFrame >= 0) {
+            phase = (phase + (now - lastFrame)) % (2 * CROSSING_MS)
+        }
+        lastFrame = now
+
+        // Pierwsza połowa cyklu prowadzi w prawo, druga w lewo.
+        val progress = phase.toFloat() / CROSSING_MS
+        val x = limit * (1f - 2f * abs(progress - 1f))
+
+        gl.glClear(GL10.GL_COLOR_BUFFER_BIT)
+        gl.glLoadIdentity()
+        gl.glTranslatef(x, 0f, 0f)
+        gl.glScalef(radius, radius, 1f)
+        gl.glDrawArrays(GL10.GL_TRIANGLE_FAN, 0, SEGMENTS + 2)
     }
 }
