@@ -43,3 +43,17 @@ class BallMotion {
         position = (position + distance / 0.1f).coerceIn(-1f, 1f)
     }
 }
+
+class ImpactDetector {
+    private var lastImpact = 0L
+
+    fun hit(oldX: Float, oldY: Float, next: BallPosition, timeNs: Long): Boolean {
+        val hitX = abs(next.x) == 1f && next.x != oldX
+        val hitY = abs(next.y) == 1f && next.y != oldY
+        if (!hitX && !hitY) return false
+        // Jeden impuls także przy niemal jednoczesnym kontakcie z dwiema ścianami.
+        if (lastImpact != 0L && timeNs - lastImpact < 90_000_000L) return false
+        lastImpact = timeNs
+        return true
+    }
+}

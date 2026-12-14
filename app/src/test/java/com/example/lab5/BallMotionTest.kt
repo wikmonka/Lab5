@@ -1,6 +1,7 @@
 package com.example.lab5
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,5 +53,14 @@ class BallMotionTest {
         val stopped = x.position
         x.rotate(0f, 0.02f)
         assertEquals(stopped, x.position, 0f)
+    }
+
+    @Test fun oneImpactPerContactIncludingCorners() {
+        val impacts = ImpactDetector()
+        assertTrue(impacts.hit(0.9f, 0.9f, BallPosition(1f, 0.95f), 100_000_000L))
+        assertFalse(impacts.hit(1f, 0.95f, BallPosition(1f, 1f), 120_000_000L))
+        assertFalse(impacts.hit(1f, 1f, BallPosition(1f, 0.5f), 300_000_000L))
+        assertTrue(impacts.hit(1f, -0.9f, BallPosition(1f, -1f), 500_000_000L))
+        assertTrue(impacts.hit(-0.9f, -1f, BallPosition(-1f, -1f), 900_000_000L))
     }
 }

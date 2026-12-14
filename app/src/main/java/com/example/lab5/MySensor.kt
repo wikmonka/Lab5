@@ -4,6 +4,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.view.HapticFeedbackConstants
 import android.view.Surface
 
 class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : SensorEventListener {
@@ -13,6 +14,7 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
         ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val horizontal = BallMotion()
     private val vertical = BallMotion()
+    private val impacts = ImpactDetector()
     private var lastTime = 0L
     private var gravityX = 0f
     private var gravityY = 0f
@@ -74,7 +76,11 @@ class MySensor(activity: MainActivity, private val surface: MyGLSurfaceView) : S
             vertical.update(y - gravityY, dt)
         }
         if (oldX != horizontal.position || oldY != vertical.position) {
-            surface.moveBall(BallPosition(horizontal.position, vertical.position))
+            val next = BallPosition(horizontal.position, vertical.position)
+            surface.moveBall(next)
+            if (impacts.hit(oldX, oldY, next, event.timestamp)) {
+                surface.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            }
         }
     }
 
